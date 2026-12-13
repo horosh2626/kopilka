@@ -32,6 +32,11 @@ class Operation(NamedTuple):
         return self.kind != EDIT
 
 
+def percent_of(balance, target):
+    """Процент накопленного. Округляется вниз, чтобы 99,99 % не стали 100 %."""
+    return (balance * 100 / target).quantize(Decimal("0.1"), rounding=ROUND_DOWN)
+
+
 class Goal:
     """Одна цель: название, итоговая сумма, текущий баланс, категория, статус."""
 
@@ -56,9 +61,8 @@ class Goal:
 
     @property
     def progress(self):
-        """Процент выполнения. Округляется вниз, чтобы 99,99 % не стали 100 %."""
-        percent = self.balance * 100 / self.target
-        return percent.quantize(Decimal("0.1"), rounding=ROUND_DOWN)
+        """Процент выполнения цели."""
+        return percent_of(self.balance, self.target)
 
     @property
     def last_operation_day(self):

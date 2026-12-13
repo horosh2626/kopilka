@@ -126,6 +126,17 @@ class EditAndHistoryTest(CliTestCase):
         self.assertEqual(self.goals()[0].balance, 100)
 
 
+class TotalProgressTest(CliTestCase):
+    def test_total(self):
+        self.assertIn("Целей пока нет", self.run_app(self.choice("Общий прогресс")))
+        self.add_goal("Отпуск", "1000", "1000")
+        self.add_goal("Часы", "3000", "")
+        output = self.run_app(self.choice("Общий прогресс"))
+        self.assertIn("Накоплено 1 000,00 руб. из 4 000,00 руб.", output)
+        self.assertIn("25 %", output)
+        self.assertIn("Выполнено целей: 1 из 2", output)
+
+
 class ProgressBarTest(unittest.TestCase):
     def test_length_is_constant(self):
         self.assertEqual(progress_bar(0), "[" + "-" * 20 + "] 0 %")
