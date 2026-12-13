@@ -1,5 +1,6 @@
 """Копилка: список целей и список категорий."""
 
+from .goal import DONE, percent_of
 from .validation import InputError
 
 DEFAULT_CATEGORIES = ("Работа", "Здоровье", "Путешествия", "Образование", "Покупки")
@@ -31,6 +32,23 @@ class PiggyBank:
                 return category
         self.categories.append(name)
         return name
+
+    @property
+    def total_balance(self):
+        return sum(goal.balance for goal in self.goals)
+
+    @property
+    def total_target(self):
+        return sum(goal.target for goal in self.goals)
+
+    @property
+    def total_progress(self):
+        """Общий процент: сколько накоплено по всем целям от суммы всех целей."""
+        return percent_of(self.total_balance, self.total_target) if self.goals else 0
+
+    @property
+    def done_count(self):
+        return sum(goal.status == DONE for goal in self.goals)
 
     def by_category(self):
         """Сгруппировать цели: {категория: [цели]}. Пустых категорий в ответе нет."""

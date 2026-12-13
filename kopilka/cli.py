@@ -80,6 +80,7 @@ class App:
             ("Пополнить баланс", self.deposit),
             ("Снять с баланса", self.withdraw),
             ("Прогресс по цели", self.show_goal),
+            ("Общий прогресс", self.show_total),
             ("Изменить цель", self.edit_goal),
             ("История изменений", self.show_history),
             ("Отменить последнюю операцию", self.undo_operation),
@@ -176,6 +177,17 @@ class App:
         print(f"Накоплено: {format_amount(goal.balance)} из {format_amount(goal.target)}")
         print(f"Осталось:  {format_amount(goal.remaining)}")
         print(f"Прогресс:  {progress_bar(goal.progress)}")
+
+    def show_total(self):
+        if not self.bank.goals:
+            print("Целей пока нет.")
+            return
+        print(
+            f"Накоплено {format_amount(self.bank.total_balance)} "
+            f"из {format_amount(self.bank.total_target)}"
+        )
+        print(progress_bar(self.bank.total_progress))
+        print(f"Выполнено целей: {self.bank.done_count} из {len(self.bank.goals)}")
 
     def edit_goal(self):
         goal = self.choose_goal()

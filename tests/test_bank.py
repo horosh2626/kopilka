@@ -6,8 +6,8 @@ from kopilka.goal import Goal
 from kopilka.validation import InputError
 
 
-def goal(name, category="Работа"):
-    return Goal(name, Decimal("100"), category)
+def goal(name, category="Работа", balance="0", target="100"):
+    return Goal(name, Decimal(target), category, Decimal(balance))
 
 
 class PiggyBankTest(unittest.TestCase):
@@ -42,6 +42,15 @@ class PiggyBankTest(unittest.TestCase):
         self.assertEqual(
             bank.by_category(), {"Работа": [desk, chair], "Образование": [course]}
         )
+
+    def test_total_progress(self):
+        bank = PiggyBank([goal("Стол", balance="100"), goal("Курс", balance="50", target="900")])
+        self.assertEqual((bank.total_balance, bank.total_target), (150, 1000))
+        self.assertEqual(bank.total_progress, 15)
+        self.assertEqual(bank.done_count, 1)
+
+    def test_total_progress_without_goals(self):
+        self.assertEqual(PiggyBank().total_progress, 0)
 
 
 if __name__ == "__main__":
