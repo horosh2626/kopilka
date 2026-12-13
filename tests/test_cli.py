@@ -102,6 +102,30 @@ class BasicActionsTest(CliTestCase):
         self.assertTrue(os.path.exists(f"{self.storage.path}.broken"))
 
 
+class EditAndHistoryTest(CliTestCase):
+    def test_edit(self):
+        self.add_goal(balance="500")
+        self.run_app(self.choice("Изменить цель"), "1", "отпуск", "400", "500", "Море")
+        goal = self.goals()[0]
+        self.assertEqual((goal.name, goal.target, goal.category), ("отпуск", 500, "Море"))
+        self.assertEqual(goal.status, DONE)
+
+    def test_edit_keeps_values_on_enter(self):
+        self.add_goal()
+        before = self.goals()[0].to_dict()
+        self.run_app(self.choice("Изменить цель"), "1", "", "", "")
+        self.assertEqual(self.goals()[0].to_dict(), before)
+
+    def test_history_and_undo(self):
+        self.add_goal(balance="100")
+        self.run_app(self.choice("Пополнить баланс"), "1", "250", "")
+        output = self.run_app(self.choice("История изменений"), "1")
+        self.assertIn("начальный баланс", output)
+        self.assertIn("250,00 руб., баланс 350,00 руб.", output)
+        self.run_app(self.choice("Отменить последнюю операцию"), "1")
+        self.assertEqual(self.goals()[0].balance, 100)
+
+
 class ProgressBarTest(unittest.TestCase):
     def test_length_is_constant(self):
         self.assertEqual(progress_bar(0), "[" + "-" * 20 + "] 0 %")
