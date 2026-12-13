@@ -137,6 +137,15 @@ class TotalProgressTest(CliTestCase):
         self.assertIn("Выполнено целей: 1 из 2", output)
 
 
+class NotificationTest(CliTestCase):
+    def test_milestones(self):
+        self.add_goal()
+        deposit = self.choice("Пополнить баланс")
+        self.assertNotIn("***", self.run_app(deposit, "1", "100", ""))
+        self.assertIn("накоплено уже 50 %", self.run_app(deposit, "1", "450", ""))
+        self.assertIn("Цель «Отпуск» достигнута", self.run_app(deposit, "1", "450", ""))
+
+
 class ProgressBarTest(unittest.TestCase):
     def test_length_is_constant(self):
         self.assertEqual(progress_bar(0), "[" + "-" * 20 + "] 0 %")

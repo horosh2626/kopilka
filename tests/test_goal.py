@@ -66,6 +66,14 @@ class GoalTest(unittest.TestCase):
             goal.deposit(Decimal("10"), today + timedelta(days=1))
         self.assertEqual(goal.balance, 10)
 
+    def test_milestones(self):
+        goal = make_goal()
+        self.assertIsNone(goal.deposit(Decimal("249.99")))
+        self.assertEqual(goal.deposit(Decimal("0.01")), 25)
+        self.assertIsNone(goal.deposit(Decimal("100")))
+        self.assertEqual(goal.deposit(Decimal("400")), 75)
+        self.assertEqual(goal.deposit(Decimal("250")), 100)
+
     def test_edit_is_recorded(self):
         goal = make_goal(balance="500")
         goal.rename("Море")

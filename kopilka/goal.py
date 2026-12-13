@@ -14,6 +14,9 @@ DEPOSIT = "пополнение"
 WITHDRAWAL = "снятие"
 EDIT = "изменение"
 
+# Проценты, при достижении которых пользователь получает уведомление
+MILESTONES = (25, 50, 75, 100)
+
 
 class Operation(NamedTuple):
     """Запись в истории цели. balance хранит баланс после операции.
@@ -71,14 +74,20 @@ class Goal:
         return money[-1].day if money else self.created
 
     def deposit(self, amount, day=None):
-        """Пополнить баланс. Больше итоговой суммы накопить нельзя."""
+        """Пополнить баланс. Больше итоговой суммы накопить нельзя.
+
+        Возвращает достигнутый этим пополнением процент из MILESTONES или None.
+        """
         if self.status == DONE:
             raise InputError("Цель уже выполнена, пополнение не требуется.")
         if amount > self.remaining:
             raise InputError(
                 f"Сумма больше остатка: до цели не хватает {format_amount(self.remaining)}"
             )
+        before = self.progress
         self._change_balance(DEPOSIT, amount, self.balance + amount, day)
+        reached = [percent for percent in MILESTONES if before < percent <= self.progress]
+        return max(reached, default=None)
 
     def withdraw(self, amount, day=None):
         """Снять деньги с баланса."""

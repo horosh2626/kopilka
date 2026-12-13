@@ -3,7 +3,7 @@
 from decimal import Decimal
 
 from .bank import PiggyBank
-from .goal import Goal
+from .goal import MILESTONES, Goal
 from .storage import BrokenFileError
 from .validation import (
     InputError,
@@ -156,9 +156,10 @@ class App:
         goal = self.choose_goal()
         print(f"До цели не хватает {format_amount(goal.remaining)}")
         amount = ask("Сумма пополнения: ", parse_amount)
-        goal.deposit(amount, self.ask_operation_day())
+        milestone = goal.deposit(amount, self.ask_operation_day())
         self.save()
         self.print_balance(goal)
+        self.notify(goal, milestone)
 
     def withdraw(self):
         goal = self.choose_goal()
@@ -285,6 +286,13 @@ class App:
         if day > day.today():
             raise InputError("Дата не может быть в будущем.")
         return day
+
+    @staticmethod
+    def notify(goal, milestone):
+        if milestone == MILESTONES[-1]:
+            print(f"*** Поздравляем! Цель «{goal.name}» достигнута! ***")
+        elif milestone:
+            print(f"*** По цели «{goal.name}» накоплено уже {milestone} %! ***")
 
     @staticmethod
     def print_balance(goal):
