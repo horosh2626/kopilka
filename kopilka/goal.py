@@ -41,9 +41,11 @@ def percent_of(balance, target):
 
 
 class Goal:
-    """Одна цель: название, итоговая сумма, текущий баланс, категория, статус."""
+    """Одна цель: название, итоговая сумма, текущий баланс, категория, статус, срок."""
 
-    def __init__(self, name, target, category, balance=Decimal("0"), created=None):
+    def __init__(
+        self, name, target, category, balance=Decimal("0"), created=None, deadline=None
+    ):
         if balance > target:
             raise InputError("Начальный баланс не может быть больше итоговой суммы.")
         self.name = name
@@ -51,6 +53,7 @@ class Goal:
         self.category = category
         self.balance = balance
         self.created = created or date.today()
+        self.deadline = deadline
         self.status = IN_PROGRESS
         self.history = []
         if balance > 0:
@@ -126,6 +129,12 @@ class Goal:
         self.target = target
         self._update_status()
 
+    def change_deadline(self, deadline):
+        """Назначить срок. None убирает срок."""
+        old, new = (format_date(day) if day else "нет" for day in (self.deadline, deadline))
+        self._record_edit("срок", old, new)
+        self.deadline = deadline
+
     def _record_edit(self, field, old, new):
         if old != new:
             comment = f"{field}: {old} -> {new}"
@@ -154,6 +163,7 @@ class Goal:
             "category": self.category,
             "balance": str(self.balance),
             "created": self.created.isoformat(),
+            "deadline": self.deadline.isoformat() if self.deadline else None,
             "history": [
                 {
                     "day": op.day.isoformat(),
@@ -169,11 +179,13 @@ class Goal:
     @classmethod
     def from_dict(cls, data):
         """Восстановить цель из словаря, прочитанного из JSON."""
+        deadline = data.get("deadline")
         goal = cls(
             data["name"],
             Decimal(data["target"]),
             data["category"],
             created=date.fromisoformat(data["created"]),
+            deadline=date.fromisoformat(deadline) if deadline else None,
         )
         goal.balance = Decimal(data["balance"])
         goal.history = [

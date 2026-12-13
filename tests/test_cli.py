@@ -3,11 +3,13 @@ import os
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from datetime import date, timedelta
 from unittest.mock import patch
 
 from kopilka.cli import App, progress_bar
 from kopilka.goal import DONE
 from kopilka.storage import JsonStorage
+from kopilka.validation import format_date
 
 
 class CliTestCase(unittest.TestCase):
@@ -33,8 +35,10 @@ class CliTestCase(unittest.TestCase):
         titles = [name for name, _ in App(self.storage).menu]
         return str(titles.index(title) + 1)
 
-    def add_goal(self, name="Отпуск", target="1000", balance="", created=""):
-        self.run_app(self.choice("Добавить цель"), name, target, "3", balance, created)
+    def add_goal(self, name="Отпуск", target="1000", balance="", created="", deadline=""):
+        self.run_app(
+            self.choice("Добавить цель"), name, target, "3", balance, created, deadline
+        )
 
 
 class BasicActionsTest(CliTestCase):
@@ -46,7 +50,7 @@ class BasicActionsTest(CliTestCase):
 
     def test_wrong_values_are_asked_again(self):
         output = self.run_app(
-            self.choice("Добавить цель"), "Отпуск", "много", "-1", "1000", "3", "", ""
+            self.choice("Добавить цель"), "Отпуск", "много", "-1", "1000", "3", "", "", ""
         )
         self.assertIn("Введите сумму числом", output)
         self.assertIn("больше нуля", output)
@@ -54,7 +58,7 @@ class BasicActionsTest(CliTestCase):
 
     def test_category_by_number_or_name(self):
         output = self.run_app(
-            self.choice("Добавить цель"), "Часы", "1000", "77", "Подарки", "2000", "", ""
+            self.choice("Добавить цель"), "Часы", "1000", "77", "Подарки", "2000", "", "", ""
         )
         self.assertIn("Введите номер от 1 до 5", output)
         self.assertIn("Сумма не может быть больше 1 000,00 руб.", output)
@@ -105,7 +109,7 @@ class BasicActionsTest(CliTestCase):
 class EditAndHistoryTest(CliTestCase):
     def test_edit(self):
         self.add_goal(balance="500")
-        self.run_app(self.choice("Изменить цель"), "1", "отпуск", "400", "500", "Море")
+        self.run_app(self.choice("Изменить цель"), "1", "отпуск", "400", "500", "Море", "")
         goal = self.goals()[0]
         self.assertEqual((goal.name, goal.target, goal.category), ("отпуск", 500, "Море"))
         self.assertEqual(goal.status, DONE)
@@ -113,7 +117,7 @@ class EditAndHistoryTest(CliTestCase):
     def test_edit_keeps_values_on_enter(self):
         self.add_goal()
         before = self.goals()[0].to_dict()
-        self.run_app(self.choice("Изменить цель"), "1", "", "", "")
+        self.run_app(self.choice("Изменить цель"), "1", "", "", "", "")
         self.assertEqual(self.goals()[0].to_dict(), before)
 
     def test_history_and_undo(self):
@@ -144,6 +148,32 @@ class NotificationTest(CliTestCase):
         self.assertNotIn("***", self.run_app(deposit, "1", "100", ""))
         self.assertIn("накоплено уже 50 %", self.run_app(deposit, "1", "450", ""))
         self.assertIn("Цель «Отпуск» достигнута", self.run_app(deposit, "1", "450", ""))
+
+
+class ReminderTest(CliTestCase):
+    def test_reminder_is_shown_at_start(self):
+        self.add_goal(deadline=format_date(date.today() + timedelta(days=4)))
+        output = self.run_app()
+        self.assertIn("До срока цели «Отпуск» 4 дня", output)
+        self.assertIn("по 250,00 руб. в день", output)
+
+    def test_past_deadline_is_rejected(self):
+        yesterday = format_date(date.today() - timedelta(days=1))
+        output = self.run_app(
+            self.choice("Добавить цель"), "Отпуск", "1000", "3", "", "", yesterday, ""
+        )
+        self.assertIn("Срок не может быть в прошлом", output)
+        self.assertIsNone(self.goals()[0].deadline)
+
+    def test_deadline_can_be_changed_and_removed(self):
+        self.add_goal()
+        edit = self.choice("Изменить цель")
+        tomorrow = date.today() + timedelta(days=1)
+        self.run_app(edit, "1", "", "", "", format_date(tomorrow))
+        self.assertEqual(self.goals()[0].deadline, tomorrow)
+        self.run_app(edit, "1", "", "", "", "0")
+        self.assertIsNone(self.goals()[0].deadline)
+        self.assertIn("Срочных напоминаний нет", self.run_app(self.choice("Напоминания")))
 
 
 class ProgressBarTest(unittest.TestCase):
