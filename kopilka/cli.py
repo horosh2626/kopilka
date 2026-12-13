@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from .bank import PiggyBank
 from .goal import MILESTONES, Goal
+from .reminders import all_reminders
 from .storage import BrokenFileError
 from .validation import (
     InputError,
@@ -81,6 +82,7 @@ class App:
             ("Снять с баланса", self.withdraw),
             ("Прогресс по цели", self.show_goal),
             ("Общий прогресс", self.show_total),
+            ("Напоминания", self.show_reminders),
             ("Изменить цель", self.edit_goal),
             ("История изменений", self.show_history),
             ("Отменить последнюю операцию", self.undo_operation),
@@ -91,6 +93,8 @@ class App:
         print("=== КОПИЛКА ===")
         print("Пустой ввод в обязательном поле возвращает в меню.")
         self.load()
+        for reminder in all_reminders(self.bank.goals):
+            print(f"! {reminder}")
         try:
             while True:
                 self.print_menu()
@@ -147,7 +151,8 @@ class App:
         category = self.ask_category()
         balance = ask("Уже накоплено (Enter, если ничего): ", parse_up_to(target), optional=True)
         created = ask("Дата начала ДД.ММ.ГГГГ (Enter - сегодня): ", self.parse_past_date, True)
-        goal = Goal(name, target, category, balance or Decimal("0"), created)
+        deadline = ask("Срок ДД.ММ.ГГГГ (Enter - без срока): ", self.parse_deadline, True)
+        goal = Goal(name, target, category, balance or Decimal("0"), created, deadline)
         self.bank.add(goal)
         self.save()
         print(f"Цель «{goal.name}» добавлена.")
@@ -175,6 +180,8 @@ class App:
         print(f"Категория: {goal.category}")
         print(f"Статус:    {goal.status}")
         print(f"Начата:    {format_date(goal.created)}")
+        if goal.deadline:
+            print(f"Срок:      {format_date(goal.deadline)}")
         print(f"Накоплено: {format_amount(goal.balance)} из {format_amount(goal.target)}")
         print(f"Осталось:  {format_amount(goal.remaining)}")
         print(f"Прогресс:  {progress_bar(goal.progress)}")
@@ -190,6 +197,13 @@ class App:
         print(progress_bar(self.bank.total_progress))
         print(f"Выполнено целей: {self.bank.done_count} из {len(self.bank.goals)}")
 
+    def show_reminders(self):
+        reminders = all_reminders(self.bank.goals)
+        for reminder in reminders:
+            print(f"! {reminder}")
+        if not reminders:
+            print("Срочных напоминаний нет.")
+
     def edit_goal(self):
         goal = self.choose_goal()
         print("Enter оставляет прежнее значение.")
@@ -200,12 +214,19 @@ class App:
             optional=True,
         )
         category = self.ask_category(f"Категория [{goal.category}]: ", optional=True)
+        deadline = ask(
+            f"Срок [{format_date(goal.deadline) if goal.deadline else 'нет'}] (0 - убрать): ",
+            lambda text: text if text == "0" else self.parse_deadline(text),
+            optional=True,
+        )
         if name:
             goal.rename(name)
         if target:
             goal.change_target(target)
         if category:
             goal.change_category(category)
+        if deadline:
+            goal.change_deadline(None if deadline == "0" else deadline)
         self.save()
         print(f"Цель «{goal.name}» сохранена. Статус: {goal.status}")
 
@@ -285,6 +306,13 @@ class App:
         day = parse_date(text)
         if day > day.today():
             raise InputError("Дата не может быть в будущем.")
+        return day
+
+    @staticmethod
+    def parse_deadline(text):
+        day = parse_date(text)
+        if day < day.today():
+            raise InputError("Срок не может быть в прошлом.")
         return day
 
     @staticmethod
