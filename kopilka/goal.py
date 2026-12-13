@@ -2,7 +2,7 @@
 
 from datetime import date
 from decimal import ROUND_DOWN, Decimal
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 
 from .validation import InputError, format_amount, format_date
 
@@ -12,15 +12,24 @@ DONE = "выполнена"
 INITIAL = "начальный баланс"
 DEPOSIT = "пополнение"
 WITHDRAWAL = "снятие"
+EDIT = "изменение"
 
 
 class Operation(NamedTuple):
-    """Запись в истории цели. balance хранит баланс после операции."""
+    """Запись в истории цели. balance хранит баланс после операции.
+
+    У записей об изменении названия, суммы или категории вместо денег заполнен comment.
+    """
 
     day: date
     kind: str
-    amount: Decimal
-    balance: Decimal
+    amount: Optional[Decimal] = None
+    balance: Optional[Decimal] = None
+    comment: str = ""
+
+    @property
+    def is_money(self):
+        return self.kind != EDIT
 
 
 class Goal:
@@ -54,7 +63,8 @@ class Goal:
     @property
     def last_operation_day(self):
         """День последнего изменения баланса, а если его не было, день создания."""
-        return self.history[-1].day if self.history else self.created
+        money = [op for op in self.history if op.is_money]
+        return money[-1].day if money else self.created
 
     def deposit(self, amount, day=None):
         """Пополнить баланс. Больше итоговой суммы накопить нельзя."""
@@ -71,6 +81,42 @@ class Goal:
         if amount > self.balance:
             raise InputError(f"Недостаточно средств: на балансе {format_amount(self.balance)}")
         self._change_balance(WITHDRAWAL, amount, self.balance - amount, day)
+
+    def undo_last(self):
+        """Отменить последнее пополнение или снятие и вернуть отменённую запись."""
+        numbers = [i for i, op in enumerate(self.history) if op.kind in (DEPOSIT, WITHDRAWAL)]
+        if not numbers:
+            raise InputError("Нет операций, которые можно отменить.")
+        last = self.history[numbers[-1]]
+        sign = 1 if last.kind == DEPOSIT else -1
+        balance = self.balance - sign * last.amount
+        if balance > self.target:
+            raise InputError("Отмена невозможна: баланс станет больше итоговой суммы.")
+        self.balance = balance
+        del self.history[numbers[-1]]
+        self._update_status()
+        return last
+
+    def rename(self, name):
+        self._record_edit("название", self.name, name)
+        self.name = name
+
+    def change_category(self, category):
+        self._record_edit("категория", self.category, category)
+        self.category = category
+
+    def change_target(self, target):
+        """Изменить итоговую сумму. Она не может стать меньше накопленного."""
+        if target < self.balance:
+            raise InputError(f"Уже накоплено больше: {format_amount(self.balance)}")
+        self._record_edit("сумма", format_amount(self.target), format_amount(target))
+        self.target = target
+        self._update_status()
+
+    def _record_edit(self, field, old, new):
+        if old != new:
+            comment = f"{field}: {old} -> {new}"
+            self.history.append(Operation(date.today(), EDIT, comment=comment))
 
     def _change_balance(self, kind, amount, new_balance, day):
         day = day or date.today()
@@ -99,8 +145,9 @@ class Goal:
                 {
                     "day": op.day.isoformat(),
                     "kind": op.kind,
-                    "amount": str(op.amount),
-                    "balance": str(op.balance),
+                    "amount": str(op.amount) if op.is_money else None,
+                    "balance": str(op.balance) if op.is_money else None,
+                    "comment": op.comment,
                 }
                 for op in self.history
             ],
@@ -120,8 +167,9 @@ class Goal:
             Operation(
                 date.fromisoformat(op["day"]),
                 op["kind"],
-                Decimal(op["amount"]),
-                Decimal(op["balance"]),
+                Decimal(op["amount"]) if op["amount"] else None,
+                Decimal(op["balance"]) if op["balance"] else None,
+                op.get("comment", ""),
             )
             for op in data["history"]
         ]

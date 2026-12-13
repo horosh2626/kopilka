@@ -2,7 +2,7 @@ import unittest
 from datetime import date, timedelta
 from decimal import Decimal
 
-from kopilka.goal import DEPOSIT, DONE, IN_PROGRESS, INITIAL, WITHDRAWAL, Goal
+from kopilka.goal import DEPOSIT, DONE, EDIT, IN_PROGRESS, INITIAL, WITHDRAWAL, Goal
 from kopilka.validation import InputError
 
 
@@ -65,6 +65,62 @@ class GoalTest(unittest.TestCase):
         with self.assertRaises(InputError):
             goal.deposit(Decimal("10"), today + timedelta(days=1))
         self.assertEqual(goal.balance, 10)
+
+    def test_edit_is_recorded(self):
+        goal = make_goal(balance="500")
+        goal.rename("Море")
+        goal.change_category("Покупки")
+        goal.change_target(Decimal("500"))
+        self.assertEqual((goal.name, goal.category, goal.status), ("Море", "Покупки", DONE))
+        self.assertEqual([op.kind for op in goal.history], [INITIAL, EDIT, EDIT, EDIT])
+        self.assertEqual(goal.history[1].comment, "название: Отпуск -> Море")
+        goal.change_target(Decimal("600"))
+        self.assertEqual(goal.status, IN_PROGRESS)
+
+    def test_same_value_is_not_recorded(self):
+        goal = make_goal()
+        goal.rename("Отпуск")
+        self.assertEqual(goal.history, [])
+
+    def test_target_cannot_be_less_than_balance(self):
+        goal = make_goal(balance="500")
+        with self.assertRaises(InputError):
+            goal.change_target(Decimal("499"))
+        self.assertEqual(goal.target, 1000)
+
+    def test_undo(self):
+        goal = make_goal(balance="100")
+        goal.deposit(Decimal("900"))
+        goal.withdraw(Decimal("50"))
+        goal.rename("Море")
+        self.assertEqual(goal.undo_last().kind, WITHDRAWAL)
+        self.assertEqual((goal.balance, goal.status), (1000, DONE))
+        self.assertEqual(goal.undo_last().kind, DEPOSIT)
+        self.assertEqual((goal.balance, goal.status), (100, IN_PROGRESS))
+        with self.assertRaises(InputError):
+            goal.undo_last()
+
+    def test_undo_removes_the_last_of_equal_operations(self):
+        goal = make_goal()
+        goal.deposit(Decimal("100"))
+        goal.withdraw(Decimal("100"))
+        goal.deposit(Decimal("100"))
+        goal.undo_last()
+        self.assertEqual([op.kind for op in goal.history], [DEPOSIT, WITHDRAWAL])
+
+    def test_undo_does_not_break_target(self):
+        goal = make_goal(balance="800")
+        goal.withdraw(Decimal("500"))
+        goal.change_target(Decimal("400"))
+        with self.assertRaises(InputError):
+            goal.undo_last()
+        self.assertEqual(goal.balance, 300)
+
+    def test_dictionary_round_trip(self):
+        goal = make_goal(balance="100")
+        goal.deposit(Decimal("0.05"))
+        goal.change_category("Покупки")
+        self.assertEqual(Goal.from_dict(goal.to_dict()).history, goal.history)
 
 
 if __name__ == "__main__":

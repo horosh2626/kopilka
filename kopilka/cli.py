@@ -80,6 +80,9 @@ class App:
             ("Пополнить баланс", self.deposit),
             ("Снять с баланса", self.withdraw),
             ("Прогресс по цели", self.show_goal),
+            ("Изменить цель", self.edit_goal),
+            ("История изменений", self.show_history),
+            ("Отменить последнюю операцию", self.undo_operation),
             ("Удалить цель", self.delete_goal),
         ]
 
@@ -174,6 +177,45 @@ class App:
         print(f"Осталось:  {format_amount(goal.remaining)}")
         print(f"Прогресс:  {progress_bar(goal.progress)}")
 
+    def edit_goal(self):
+        goal = self.choose_goal()
+        print("Enter оставляет прежнее значение.")
+        name = ask(f"Название [{goal.name}]: ", self.parse_renaming(goal), optional=True)
+        target = ask(
+            f"Итоговая сумма [{format_amount(goal.target)}]: ",
+            self.parse_new_target(goal),
+            optional=True,
+        )
+        category = self.ask_category(f"Категория [{goal.category}]: ", optional=True)
+        if name:
+            goal.rename(name)
+        if target:
+            goal.change_target(target)
+        if category:
+            goal.change_category(category)
+        self.save()
+        print(f"Цель «{goal.name}» сохранена. Статус: {goal.status}")
+
+    def show_history(self):
+        goal = self.choose_goal()
+        if not goal.history:
+            print("Изменений пока не было.")
+            return
+        print(f"История цели «{goal.name}»:")
+        for op in sorted(goal.history, key=lambda op: op.day):
+            if op.is_money:
+                details = f"{format_amount(op.amount)}, баланс {format_amount(op.balance)}"
+            else:
+                details = op.comment
+            print(f"  {format_date(op.day)}  {op.kind:<16}  {details}")
+
+    def undo_operation(self):
+        goal = self.choose_goal()
+        operation = goal.undo_last()
+        self.save()
+        print(f"Отменено: {operation.kind} на {format_amount(operation.amount)}")
+        self.print_balance(goal)
+
     def delete_goal(self):
         goal = self.choose_goal()
         if ask_yes_no(f"Удалить цель «{goal.name}»?"):
@@ -192,10 +234,10 @@ class App:
             print(f"{number:>2}. {goal.name} ({format_percent(goal.progress)})")
         return self.bank.goals[ask("Номер цели: ", parse_number(len(self.bank.goals))) - 1]
 
-    def ask_category(self):
+    def ask_category(self, prompt="Номер категории или новое название: ", optional=False):
         for number, category in enumerate(self.bank.categories, start=1):
             print(f"{number:>2}. {category}")
-        return ask("Номер категории или новое название: ", self.parse_category)
+        return ask(prompt, self.parse_category, optional)
 
     def ask_operation_day(self):
         return ask("Дата ДД.ММ.ГГГГ (Enter - сегодня): ", self.parse_past_date, optional=True)
@@ -203,6 +245,22 @@ class App:
     def parse_new_name(self, text):
         self.bank.check_name(text)
         return text
+
+    def parse_renaming(self, goal):
+        """Проверка нового названия: менять регистр букв у своего названия можно."""
+        return lambda text: text if text.lower() == goal.name.lower() else self.parse_new_name(text)
+
+    @staticmethod
+    def parse_new_target(goal):
+        """Проверка новой итоговой суммы: она не меньше накопленного."""
+
+        def parse(text):
+            target = parse_amount(text)
+            if target < goal.balance:
+                raise InputError(f"Уже накоплено больше: {format_amount(goal.balance)}")
+            return target
+
+        return parse
 
     def parse_category(self, text):
         if text.isdecimal():
