@@ -86,3 +86,44 @@ class Goal:
 
     def _update_status(self):
         self.status = DONE if self.balance >= self.target else IN_PROGRESS
+
+    def to_dict(self):
+        """Подготовить цель к записи в JSON. Суммы хранятся строками без потери копеек."""
+        return {
+            "name": self.name,
+            "target": str(self.target),
+            "category": self.category,
+            "balance": str(self.balance),
+            "created": self.created.isoformat(),
+            "history": [
+                {
+                    "day": op.day.isoformat(),
+                    "kind": op.kind,
+                    "amount": str(op.amount),
+                    "balance": str(op.balance),
+                }
+                for op in self.history
+            ],
+        }
+
+    @classmethod
+    def from_dict(cls, data):
+        """Восстановить цель из словаря, прочитанного из JSON."""
+        goal = cls(
+            data["name"],
+            Decimal(data["target"]),
+            data["category"],
+            created=date.fromisoformat(data["created"]),
+        )
+        goal.balance = Decimal(data["balance"])
+        goal.history = [
+            Operation(
+                date.fromisoformat(op["day"]),
+                op["kind"],
+                Decimal(op["amount"]),
+                Decimal(op["balance"]),
+            )
+            for op in data["history"]
+        ]
+        goal._update_status()
+        return goal
