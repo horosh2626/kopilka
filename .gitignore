@@ -1,0 +1,13 @@
+# Данные пользователя
+goals.json
+goals.json.*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Редакторы и ОС
+.idea/
+.vscode/
+.DS_Store
