@@ -3,8 +3,9 @@
 from decimal import Decimal
 
 from .bank import PiggyBank
+from .forecast import suggest_date
 from .goal import MILESTONES, Goal
-from .reminders import all_reminders
+from .reminders import all_reminders, format_days
 from .storage import BrokenFileError
 from .validation import (
     InputError,
@@ -83,6 +84,7 @@ class App:
             ("Прогресс по цели", self.show_goal),
             ("Общий прогресс", self.show_total),
             ("Напоминания", self.show_reminders),
+            ("Предложить дату завершения", self.show_forecast),
             ("Изменить цель", self.edit_goal),
             ("История изменений", self.show_history),
             ("Отменить последнюю операцию", self.undo_operation),
@@ -203,6 +205,22 @@ class App:
             print(f"! {reminder}")
         if not reminders:
             print("Срочных напоминаний нет.")
+
+    def show_forecast(self):
+        goal = self.choose_goal()
+        forecast = suggest_date(goal)
+        print(f"Средний взнос: {format_amount(forecast.payment)}")
+        print(f"Средний промежуток между взносами: {format_days(forecast.interval)}")
+        print(f"Осталось взносов: {forecast.payments_left}")
+        print(f"Предполагаемая дата завершения: {format_date(forecast.day)}")
+        if goal.deadline == forecast.day:
+            return
+        if goal.deadline and goal.deadline < forecast.day:
+            print(f"В этом темпе вы не успеете к сроку {format_date(goal.deadline)}")
+        if ask_yes_no("Назначить эту дату сроком цели?"):
+            goal.change_deadline(forecast.day)
+            self.save()
+            print("Срок сохранён.")
 
     def edit_goal(self):
         goal = self.choose_goal()

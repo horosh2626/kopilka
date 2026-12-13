@@ -176,6 +176,22 @@ class ReminderTest(CliTestCase):
         self.assertIn("Срочных напоминаний нет", self.run_app(self.choice("Напоминания")))
 
 
+class ForecastTest(CliTestCase):
+    def test_suggested_date_becomes_deadline(self):
+        today = date.today()
+        self.add_goal(created=format_date(today - timedelta(days=30)))
+        deposit = self.choice("Пополнить баланс")
+        forecast = self.choice("Предложить дату завершения")
+        self.run_app(deposit, "1", "200", format_date(today - timedelta(days=10)))
+        self.assertIn("хотя бы два пополнения", self.run_app(forecast, "1"))
+        self.run_app(deposit, "1", "200", "")
+        output = self.run_app(forecast, "1", "д")
+        self.assertIn("Средний взнос: 200,00 руб.", output)
+        self.assertIn("между взносами: 10 дней", output)
+        self.assertIn("Осталось взносов: 3", output)
+        self.assertEqual(self.goals()[0].deadline, today + timedelta(days=30))
+
+
 class ProgressBarTest(unittest.TestCase):
     def test_length_is_constant(self):
         self.assertEqual(progress_bar(0), "[" + "-" * 20 + "] 0 %")
