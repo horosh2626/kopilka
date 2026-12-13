@@ -1,0 +1,223 @@
+"""Консольное меню приложения."""
+
+from decimal import Decimal
+
+from .bank import PiggyBank
+from .goal import Goal
+from .storage import BrokenFileError
+from .validation import (
+    InputError,
+    format_amount,
+    format_date,
+    format_percent,
+    parse_amount,
+    parse_date,
+)
+
+BAR_LENGTH = 20
+
+
+class Cancelled(Exception):
+    """Пользователь оставил обязательное поле пустым и вернулся в меню."""
+
+
+def ask(prompt, parse=str, optional=False):
+    """Спрашивать, пока не введут правильное значение.
+
+    Пустой ввод в обязательном поле отменяет действие, в необязательном даёт None.
+    """
+    while True:
+        text = input(prompt).strip()
+        if not text:
+            if optional:
+                return None
+            raise Cancelled
+        try:
+            return parse(text)
+        except InputError as error:
+            print(f"  {error}")
+
+
+def ask_yes_no(prompt):
+    return input(f"{prompt} (д/н): ").strip().lower() in ("д", "да", "y", "yes")
+
+
+def parse_number(limit):
+    """Проверка номера пункта: целое число от 1 до limit."""
+
+    def parse(text):
+        if not text.isdecimal() or not 1 <= int(text) <= limit:
+            raise InputError(f"Введите номер от 1 до {limit}.")
+        return int(text)
+
+    return parse
+
+
+def parse_up_to(limit):
+    """Проверка суммы, которая не должна превышать limit."""
+
+    def parse(text):
+        amount = parse_amount(text)
+        if amount > limit:
+            raise InputError(f"Сумма не может быть больше {format_amount(limit)}")
+        return amount
+
+    return parse
+
+
+def progress_bar(percent):
+    filled = int(percent * BAR_LENGTH / 100)
+    return "[" + "#" * filled + "-" * (BAR_LENGTH - filled) + "] " + format_percent(percent)
+
+
+class App:
+    def __init__(self, storage):
+        self.storage = storage
+        self.bank = PiggyBank()
+        self.menu = [
+            ("Список целей", self.show_goals),
+            ("Добавить цель", self.add_goal),
+            ("Пополнить баланс", self.deposit),
+            ("Снять с баланса", self.withdraw),
+            ("Прогресс по цели", self.show_goal),
+            ("Удалить цель", self.delete_goal),
+        ]
+
+    def run(self):
+        print("=== КОПИЛКА ===")
+        print("Пустой ввод в обязательном поле возвращает в меню.")
+        self.load()
+        try:
+            while True:
+                self.print_menu()
+                choice = input("Выберите пункт: ").strip()
+                if choice == "0":
+                    break
+                self.run_action(choice)
+        except (EOFError, KeyboardInterrupt):
+            print()
+        print("До встречи!")
+
+    def load(self):
+        try:
+            self.bank = self.storage.load()
+        except BrokenFileError as error:
+            print(f"{error}. Копия сохранена в {self.storage.set_aside()}, начинаем заново.")
+
+    def print_menu(self):
+        print()
+        for number, (title, _) in enumerate(self.menu, start=1):
+            print(f"{number:>2}. {title}")
+        print(" 0. Выход")
+
+    def run_action(self, choice):
+        try:
+            number = parse_number(len(self.menu))(choice)
+            print()
+            self.menu[number - 1][1]()
+        except Cancelled:
+            print("Действие отменено.")
+        except InputError as error:
+            print(error)
+
+    def save(self):
+        self.storage.save(self.bank)
+
+    # Действия меню
+
+    def show_goals(self):
+        if not self.bank.goals:
+            print("Целей пока нет.")
+        for category, goals in self.bank.by_category().items():
+            print(f"{category}:")
+            for goal in goals:
+                print(
+                    f"  {goal.name}: {format_amount(goal.balance)} "
+                    f"из {format_amount(goal.target)} ({goal.status})"
+                )
+                print(f"    {progress_bar(goal.progress)}")
+
+    def add_goal(self):
+        name = ask("Название цели: ", self.parse_new_name)
+        target = ask("Итоговая сумма: ", parse_amount)
+        category = self.ask_category()
+        balance = ask("Уже накоплено (Enter, если ничего): ", parse_up_to(target), optional=True)
+        created = ask("Дата начала ДД.ММ.ГГГГ (Enter - сегодня): ", self.parse_past_date, True)
+        goal = Goal(name, target, category, balance or Decimal("0"), created)
+        self.bank.add(goal)
+        self.save()
+        print(f"Цель «{goal.name}» добавлена.")
+
+    def deposit(self):
+        goal = self.choose_goal()
+        print(f"До цели не хватает {format_amount(goal.remaining)}")
+        amount = ask("Сумма пополнения: ", parse_amount)
+        goal.deposit(amount, self.ask_operation_day())
+        self.save()
+        self.print_balance(goal)
+
+    def withdraw(self):
+        goal = self.choose_goal()
+        print(f"На балансе {format_amount(goal.balance)}")
+        amount = ask("Сумма снятия: ", parse_amount)
+        goal.withdraw(amount, self.ask_operation_day())
+        self.save()
+        self.print_balance(goal)
+
+    def show_goal(self):
+        goal = self.choose_goal()
+        print(f"Цель:      {goal.name}")
+        print(f"Категория: {goal.category}")
+        print(f"Статус:    {goal.status}")
+        print(f"Начата:    {format_date(goal.created)}")
+        print(f"Накоплено: {format_amount(goal.balance)} из {format_amount(goal.target)}")
+        print(f"Осталось:  {format_amount(goal.remaining)}")
+        print(f"Прогресс:  {progress_bar(goal.progress)}")
+
+    def delete_goal(self):
+        goal = self.choose_goal()
+        if ask_yes_no(f"Удалить цель «{goal.name}»?"):
+            self.bank.remove(goal)
+            self.save()
+            print("Цель удалена.")
+        else:
+            print("Цель осталась в списке.")
+
+    # Вспомогательные вопросы
+
+    def choose_goal(self):
+        if not self.bank.goals:
+            raise InputError("Целей пока нет. Сначала добавьте цель.")
+        for number, goal in enumerate(self.bank.goals, start=1):
+            print(f"{number:>2}. {goal.name} ({format_percent(goal.progress)})")
+        return self.bank.goals[ask("Номер цели: ", parse_number(len(self.bank.goals))) - 1]
+
+    def ask_category(self):
+        for number, category in enumerate(self.bank.categories, start=1):
+            print(f"{number:>2}. {category}")
+        return ask("Номер категории или новое название: ", self.parse_category)
+
+    def ask_operation_day(self):
+        return ask("Дата ДД.ММ.ГГГГ (Enter - сегодня): ", self.parse_past_date, optional=True)
+
+    def parse_new_name(self, text):
+        self.bank.check_name(text)
+        return text
+
+    def parse_category(self, text):
+        if text.isdecimal():
+            return self.bank.categories[parse_number(len(self.bank.categories))(text) - 1]
+        return self.bank.add_category(text)
+
+    @staticmethod
+    def parse_past_date(text):
+        day = parse_date(text)
+        if day > day.today():
+            raise InputError("Дата не может быть в будущем.")
+        return day
+
+    @staticmethod
+    def print_balance(goal):
+        print(f"Баланс цели «{goal.name}»: {format_amount(goal.balance)}")
+        print(progress_bar(goal.progress))
+        print(f"Статус: {goal.status}")

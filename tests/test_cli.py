@@ -1,0 +1,112 @@
+import io
+import os
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
+
+from kopilka.cli import App, progress_bar
+from kopilka.goal import DONE
+from kopilka.storage import JsonStorage
+
+
+class CliTestCase(unittest.TestCase):
+    """Прогоняет приложение так, как будто ответы вводит пользователь."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.storage = JsonStorage(os.path.join(folder.name, "goals.json"))
+
+    def run_app(self, *answers):
+        """Ввести ответы по порядку. Когда они кончатся, приложение закроется."""
+        output = io.StringIO()
+        with patch("builtins.input", side_effect=[*answers, EOFError]), redirect_stdout(output):
+            App(self.storage).run()
+        return output.getvalue()
+
+    def goals(self):
+        return self.storage.load().goals
+
+    def choice(self, title):
+        """Номер пункта меню по его названию."""
+        titles = [name for name, _ in App(self.storage).menu]
+        return str(titles.index(title) + 1)
+
+    def add_goal(self, name="Отпуск", target="1000", balance="", created=""):
+        self.run_app(self.choice("Добавить цель"), name, target, "3", balance, created)
+
+
+class BasicActionsTest(CliTestCase):
+    def test_add_goal(self):
+        self.add_goal(balance="250")
+        goal = self.goals()[0]
+        self.assertEqual((goal.name, goal.target, goal.balance), ("Отпуск", 1000, 250))
+        self.assertEqual(goal.category, "Путешествия")
+
+    def test_wrong_values_are_asked_again(self):
+        output = self.run_app(
+            self.choice("Добавить цель"), "Отпуск", "много", "-1", "1000", "3", "", ""
+        )
+        self.assertIn("Введите сумму числом", output)
+        self.assertIn("больше нуля", output)
+        self.assertEqual(self.goals()[0].target, 1000)
+
+    def test_category_by_number_or_name(self):
+        output = self.run_app(
+            self.choice("Добавить цель"), "Часы", "1000", "77", "Подарки", "2000", "", ""
+        )
+        self.assertIn("Введите номер от 1 до 5", output)
+        self.assertIn("Сумма не может быть больше 1 000,00 руб.", output)
+        self.assertEqual(self.goals()[0].category, "Подарки")
+
+    def test_goal_gets_done(self):
+        self.add_goal()
+        output = self.run_app(self.choice("Пополнить баланс"), "1", "1000", "")
+        self.assertIn("Статус: выполнена", output)
+        self.assertEqual(self.goals()[0].status, DONE)
+
+    def test_withdraw(self):
+        self.add_goal(balance="500")
+        self.run_app(self.choice("Снять с баланса"), "1", "200", "")
+        self.assertEqual(self.goals()[0].balance, 300)
+
+    def test_list_and_details(self):
+        self.add_goal(balance="333")
+        output = self.run_app(self.choice("Список целей"), self.choice("Прогресс по цели"), "1")
+        self.assertIn("Путешествия:", output)
+        self.assertIn("33,3 %", output)
+        self.assertIn("667,00 руб.", output)
+
+    def test_delete_needs_confirmation(self):
+        self.add_goal()
+        self.run_app(self.choice("Удалить цель"), "1", "н")
+        self.assertEqual(len(self.goals()), 1)
+        self.run_app(self.choice("Удалить цель"), "1", "д")
+        self.assertEqual(self.goals(), [])
+
+    def test_empty_answer_cancels_action(self):
+        output = self.run_app(self.choice("Добавить цель"), "Отпуск", "")
+        self.assertIn("Действие отменено", output)
+        self.assertEqual(self.goals(), [])
+
+    def test_wrong_menu_item(self):
+        output = self.run_app("99", "abc", "", self.choice("Пополнить баланс"))
+        self.assertEqual(output.count("Введите номер от 1"), 3)
+        self.assertIn("Целей пока нет", output)
+
+    def test_broken_file_is_reported(self):
+        with open(self.storage.path, "w", encoding="utf-8") as file:
+            file.write("{")
+        self.assertIn("повреждён", self.run_app())
+        self.assertTrue(os.path.exists(f"{self.storage.path}.broken"))
+
+
+class ProgressBarTest(unittest.TestCase):
+    def test_length_is_constant(self):
+        self.assertEqual(progress_bar(0), "[" + "-" * 20 + "] 0 %")
+        self.assertEqual(progress_bar(100), "[" + "#" * 20 + "] 100 %")
+
+
+if __name__ == "__main__":
+    unittest.main()

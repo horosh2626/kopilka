@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from kopilka.bank import PiggyBank
 from kopilka.goal import DONE, Goal
-from kopilka.storage import JsonStorage, StorageError
+from kopilka.storage import BrokenFileError, JsonStorage
 
 
 class JsonStorageTest(unittest.TestCase):
@@ -38,7 +38,7 @@ class JsonStorageTest(unittest.TestCase):
             with self.subTest(text=text):
                 with open(self.path, "w", encoding="utf-8") as file:
                     file.write(text)
-                with self.assertRaises(StorageError):
+                with self.assertRaises(BrokenFileError):
                     self.storage.load()
 
     def test_broken_file_is_kept(self):

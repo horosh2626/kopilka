@@ -2,7 +2,13 @@ import unittest
 from datetime import date
 from decimal import Decimal
 
-from kopilka.validation import InputError, format_amount, parse_amount, parse_date
+from kopilka.validation import (
+    InputError,
+    format_amount,
+    format_percent,
+    parse_amount,
+    parse_date,
+)
 
 
 class ParseAmountTest(unittest.TestCase):
@@ -27,7 +33,12 @@ class ParseDateTest(unittest.TestCase):
                 parse_date(text)
 
 
-class FormatAmountTest(unittest.TestCase):
+class FormatTest(unittest.TestCase):
+    def test_percent(self):
+        self.assertEqual(format_percent(Decimal("33.3")), "33,3 %")
+        self.assertEqual(format_percent(Decimal("50.0")), "50 %")
+        self.assertEqual(format_percent(0), "0 %")
+
     def test_groups_thousands(self):
         self.assertEqual(format_amount(Decimal("1234567.5")), "1 234 567,50 руб.")
 

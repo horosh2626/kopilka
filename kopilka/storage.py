@@ -12,6 +12,10 @@ class StorageError(Exception):
     """Файл с данными не удалось прочитать или записать."""
 
 
+class BrokenFileError(StorageError):
+    """Файл читается, но его содержимое повреждено."""
+
+
 class JsonStorage:
     def __init__(self, path):
         self.path = path
@@ -28,7 +32,7 @@ class JsonStorage:
         except OSError as error:
             raise StorageError(f"Не удалось прочитать {self.path}: {error.strerror}") from error
         except (ValueError, KeyError, TypeError, AttributeError, InvalidOperation) as error:
-            raise StorageError(f"Файл {self.path} повреждён") from error
+            raise BrokenFileError(f"Файл {self.path} повреждён") from error
 
     def save(self, bank):
         """Записать копилку. Сначала во временный файл, чтобы сбой не испортил данные."""

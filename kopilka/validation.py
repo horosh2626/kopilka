@@ -40,5 +40,11 @@ def format_amount(amount):
     return f"{amount:,.2f}".replace(",", " ").replace(".", ",") + " руб."
 
 
+def format_percent(percent):
+    """Показать процент с запятой и без лишнего нуля: 33,3 %, 50 %."""
+    text = f"{percent:.1f}"
+    return (text[:-2] if text.endswith(".0") else text).replace(".", ",") + " %"
+
+
 def format_date(day):
     return day.strftime(DATE_FORMAT)
