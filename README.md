@@ -9,7 +9,7 @@
 Нужен Python 3.9 или новее. Сторонние библиотеки не требуются.
 
 ```
-git clone <адрес репозитория>
+git clone https://github.com/horosh2626/kopilka.git
 cd kopilka
 python main.py
 ```
